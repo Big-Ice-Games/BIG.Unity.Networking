@@ -128,7 +128,7 @@ UI Toolkit text needs data only an editor-made PanelSettings asset carries — c
 * **Modules** — Session, Rooms (offline), Lobby, Players (in a session), Voice, Microphone, Audio output, plus whatever
   your game registers. Each one collapses / expands on its header (remembered per module); collapsed modules show a
   short badge (role, phase, player count...) and cost nothing. `+` / `–` expand / collapse all, `◄►` docks left / right.
-* **F1** (configurable) hides / shows the whole overlay. `DevOverlay.IsTyping` is true while one of its text fields has
+* The overlay starts **hidden**; **F1** (configurable) shows / hides it, and it stays the way you left it for the rest of the run (also when the session object is recreated). *Dev Overlay Starts Visible* in the config opens it from the start — for test projects where the overlay is the only menu. `DevOverlay.IsTyping` is true while one of its text fields has
   focus — check it in your input code so typing a room name doesn't walk your character.
 * UI Toolkit: the look is in `Runtime/DevTools/Resources/BIG.Networking/` (`DevOverlay.uxml`, `DevModule.uxml`,
   `DevOverlayStyle.uss`) — restyle there, code only fills in data.

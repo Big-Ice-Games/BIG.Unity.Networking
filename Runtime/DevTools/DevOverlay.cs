@@ -24,7 +24,8 @@ namespace BIG.Unity.Networking.DevTools
     /// Network Config (Dev tools section) — no setup in scenes.
     /// <list type="bullet">
     /// <item>Click a module's header to collapse / expand it; remembered per module (PlayerPrefs).</item>
-    /// <item>Toggle key (default F1) hides / shows the whole overlay; ⇆ docks it left / right.</item>
+    /// <item>Hidden until the toggle key (default F1) is pressed — it shows / hides the whole overlay, and the choice holds
+    /// for the rest of the run; ⇆ docks it left / right. (Config: Dev Overlay Starts Visible, for projects whose only UI it is.)</item>
     /// <item>Look: Resources/BIG.Networking/DevOverlay.uxml, DevModule.uxml, DevOverlayStyle.uss.</item>
     /// </list>
     /// </summary>
@@ -50,7 +51,11 @@ namespace BIG.Unity.Networking.DevTools
         private VisualTreeAsset _moduleTemplate;
         private readonly List<Module> _modules = new List<Module>();
         private float _nextRefresh;
-        private bool _visible = true;
+        private bool _visible;
+
+        // Shown / hidden by the developer (toggle key). Static: the overlay is recreated with every NetworkSession (a game
+        // that swaps its networking stack, a reloaded boot scene) and must come back the way it was left — not pop up again.
+        private static bool? _shownByDeveloper;
 
         private sealed class Module
         {
@@ -80,7 +85,11 @@ namespace BIG.Unity.Networking.DevTools
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() => Registered.Clear(); // Domain reload off in the editor.
+        private static void ResetStatics() // Domain reload off in the editor.
+        {
+            Registered.Clear();
+            _shownByDeveloper = null;
+        }
 
         /// <summary> Editor, a Development build, or the DEVELOPMENT scripting define. </summary>
         public static bool IsDevelopment =>
@@ -161,6 +170,9 @@ namespace BIG.Unity.Networking.DevTools
                 AddModule(panel);
             foreach (var panel in Registered.ToArray())
                 AddModule(panel);
+
+            // Hidden until the developer asks for it (toggle key), unless the config says it starts open.
+            SetVisible(_shownByDeveloper ?? Session.Config.DevOverlayStartsVisible);
         }
 
         private void OnDestroy()
@@ -174,7 +186,10 @@ namespace BIG.Unity.Networking.DevTools
         {
             var keyboard = Keyboard.current;
             if (keyboard != null && keyboard[Session.Config.DevOverlayKey].wasPressedThisFrame && !IsTyping)
+            {
                 SetVisible(!_visible);
+                _shownByDeveloper = _visible;
+            }
 
             if (!_visible || Time.unscaledTime < _nextRefresh) return;
             _nextRefresh = Time.unscaledTime + REFRESH_INTERVAL;

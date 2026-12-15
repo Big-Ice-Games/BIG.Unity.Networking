@@ -61,7 +61,10 @@ namespace BIG.Unity.Networking
         [Tooltip("Developer overlay with collapsible modules. Development only = editor, Development builds and builds with the " +
                  "DEVELOPMENT scripting define (Player settings / build profile).")]
         public DevTools.DevOverlayMode DevOverlay = DevTools.DevOverlayMode.DevelopmentOnly;
-        [Tooltip("Hides / shows the overlay.")]
+        [Tooltip("Off (default): the overlay stays hidden until the toggle key is pressed, so it never covers the game's own UI. " +
+                 "On: it is open from the start — for test projects where the overlay IS the menu.")]
+        public bool DevOverlayStartsVisible;
+        [Tooltip("Shows / hides the overlay.")]
         public UnityEngine.InputSystem.Key DevOverlayKey = UnityEngine.InputSystem.Key.F1;
         [Tooltip("Scene the overlay's \"Start match\" button loads (must be in Build Profiles). Empty = no button.")]
         public string DevMatchScene = "";
