@@ -556,6 +556,16 @@ namespace BIG.Unity.Networking
             return attempt;
         }
 
+        /// <summary>
+        /// Stops the local client in whatever state its transport is — also one still CONNECTING (ClientManager.Started is
+        /// false then): left alone it stays "starting" forever and the next Join fails with "Client is already running".
+        /// </summary>
+        private void StopClient()
+        {
+            if (_networkManager.TransportManager.Transport.GetConnectionState(false) != LocalConnectionState.Stopped)
+                _networkManager.ClientManager.StopConnection();
+        }
+
         private void Fail(DisconnectReason reason, string error)
         {
             // Quick play: a failed join (full, closed, other version, unreachable) moves on to the next room.
@@ -590,8 +600,7 @@ namespace BIG.Unity.Networking
                     _networkManager.ServerManager.Broadcast(new SessionEndBroadcast { Reason = (byte)DisconnectReason.HostLeft });
                 // (Flushed before the disconnect: StopConnection(true) sends the disconnect messages and iterates outgoing.)
 
-                if (_networkManager.ClientManager.Started)
-                    _networkManager.ClientManager.StopConnection();
+                StopClient();
                 if (_networkManager.ServerManager.Started)
                     _networkManager.ServerManager.StopConnection(true);
                 Sessions.Leave();
@@ -760,8 +769,7 @@ namespace BIG.Unity.Networking
             _stopping = true;
             try
             {
-                if (_networkManager.ClientManager.Started)
-                    _networkManager.ClientManager.StopConnection();
+                StopClient();
             }
             finally
             {
