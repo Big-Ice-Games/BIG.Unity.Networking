@@ -534,13 +534,16 @@ Rooms are Steam lobbies, the game runs over FishySteamworks P2P through the Stea
 Setup:
 1. Install Steamworks.NET (see Installation). FishySteamworks is bundled in the package (BSD-2, with a `PeerToPeer`
    property added) — don't import another copy.
-2. *Create > BIG > Networking > Steam Provider* — **App ID** (480 "Spacewar" for development), **Game Id** (lobby filter;
-   games sharing an App ID like Spacewar don't see each other's lobbies), **Restart Through Steam** for release builds.
+2. **Steam App ID**: BIG's Settings asset — `Assets/Resources/Settings.asset` → *Steam App Id* (480 "Spacewar" until the
+   game has its own). The ONE place: the provider reads it (`SteamNetworkProvider.AppId`), and so should your build script
+   when it writes `steam_appid.txt`.
+   *Create > BIG > Networking > Steam Provider* — **Game Id** (lobby filter; games sharing an App ID like Spacewar don't see
+   each other's lobbies), **Restart Through Steam** for release builds.
 3. NetworkManager: add **FishySteamworks** (or put it in Multipass next to Tugboat for LAN + Steam), assign the Steam
    provider to `NetworkSession`.
 4. The Steam client must be running. The provider owns `SteamAPI.Init`/`Shutdown` and `RunCallbacks` — no SteamManager
    needed (and don't add one). Outside Steam (editor, local builds) the App ID is passed through the `SteamAppId`
-   environment variable — no `steam_appid.txt`.
+   environment variable — no `steam_appid.txt` needed (shipping one with the same ID, e.g. for Steam's zip upload, is fine).
 
 What you get:
 * **Identity** — `PlayerId` = SteamID64, display name = Steam persona. The host takes each client's identity from the

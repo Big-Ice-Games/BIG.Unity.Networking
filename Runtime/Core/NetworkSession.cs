@@ -327,11 +327,24 @@ namespace BIG.Unity.Networking
             if (_networkManager.TransportManager == null)
                 throw new InvalidOperationException($"[Network] NetworkManager on '{name}' failed to initialize — fix the FishNet errors above (usually SpawnablePrefabs not assigned).");
 
+            // The provider first: it can refuse to start (Steam client not running, transport missing). Then there is no
+            // session — Instance stays empty and this component is off, so the game can destroy the object and try another.
+            try
+            {
+                _activeProvider = asset.CreateProvider();
+                _activeProvider.Bind(_networkManager);
+            }
+            catch
+            {
+                _activeProvider?.Dispose();
+                _activeProvider = null;
+                enabled = false;
+                throw;
+            }
+
             Instance = this;
             _config.ApplyTiming(_networkManager); // Tick rate, physics mode — same on every machine.
             _config.Changed += OnConfigChanged;
-            _activeProvider = asset.CreateProvider();
-            _activeProvider.Bind(_networkManager);
 
             Players = new NetworkPlayers(this);
             World = new MigrationWorld(this);

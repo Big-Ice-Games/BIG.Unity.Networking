@@ -16,8 +16,23 @@ namespace BIG.Unity.Networking.Steam
     [CreateAssetMenu(fileName = "SteamNetworkProvider", menuName = "BIG/Networking/Steam Provider")]
     public sealed class SteamNetworkProvider : NetworkProviderAsset
     {
-        [Tooltip("Steam App ID. 480 = Valve's 'Spacewar' test app — works with any account, use it until you have your own.")]
-        public uint AppId = 480;
+        /// <summary>
+        /// The game's Steam App ID — from the ONE place a BIG project keeps it: the Settings asset
+        /// (<c>Assets/Resources/Settings.asset</c> → Steam App Id; 480 = Valve's "Spacewar" test app, works with any account).
+        /// Builds read the same asset, so a <c>steam_appid.txt</c> written from it can never disagree with the game.
+        /// </summary>
+        public static uint AppId
+        {
+            get
+            {
+                var settings = Resources.Load<Settings>("Settings");
+                if (settings == null || settings.SteamAppId == 0)
+                    throw new InvalidOperationException("[Steam] No Steam App ID — set 'Steam App Id' in Assets/Resources/Settings.asset " +
+                                                        "(480 = Valve's 'Spacewar' test app until the game has its own).");
+                return settings.SteamAppId;
+            }
+        }
+
         [Tooltip("Identifies this game in lobby searches (games sharing an App ID, e.g. Spacewar, don't see each other). " +
                  "Empty = Application.productName.")]
         public string GameId = "";
@@ -47,7 +62,7 @@ namespace BIG.Unity.Networking.Steam
                 throw new InvalidOperationException("[Steam] steam_api dll is missing or the wrong version.");
 
 #if !UNITY_EDITOR
-            if (settings.RestartThroughSteam && SteamAPI.RestartAppIfNecessary(new AppId_t(settings.AppId)))
+            if (settings.RestartThroughSteam && SteamAPI.RestartAppIfNecessary(new AppId_t(SteamNetworkProvider.AppId)))
             {
                 // Steam relaunches the game — quit this instance.
                 Application.Quit();
@@ -56,8 +71,9 @@ namespace BIG.Unity.Networking.Steam
 #endif
 
             // Game started outside Steam (editor, local builds): tell the Steam client which app we are — no steam_appid.txt needed.
-            Environment.SetEnvironmentVariable("SteamAppId", settings.AppId.ToString());
-            Environment.SetEnvironmentVariable("SteamGameId", settings.AppId.ToString());
+            string appId = SteamNetworkProvider.AppId.ToString();
+            Environment.SetEnvironmentVariable("SteamAppId", appId);
+            Environment.SetEnvironmentVariable("SteamGameId", appId);
 
             if (!SteamAPI.Init())
                 throw new InvalidOperationException("[Steam] SteamAPI.Init failed — is the Steam client running and logged in?");
