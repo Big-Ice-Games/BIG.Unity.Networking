@@ -1,4 +1,6 @@
 using System;
+using System.Linq;
+using BIG.Unity.Diagnostics;
 using UnityEngine;
 
 namespace BIG.Unity.Networking.DevTools
@@ -9,6 +11,7 @@ namespace BIG.Unity.Networking.DevTools
     /// frame. Real (unscaled) frame times, sampled every frame also while the module is collapsed or the overlay hidden,
     /// so opening it shows what just happened. CPU / GPU split when the platform reports it (Player Settings > Frame
     /// Timing Stats).
+    /// <para> Capture finds out WHY it is slow: <see cref="PerformanceCapture"/>. </para>
     /// </summary>
     internal sealed class PerformancePanel : DevPanel
     {
@@ -16,6 +19,7 @@ namespace BIG.Unity.Networking.DevTools
         private const float NOW_WINDOW = 0.5f;    // "Current" rate: the last half second (a per-frame number is unreadable).
         private const float STATS_INTERVAL = 0.25f;
         private const int CAPACITY = 4096;        // Frames kept: 5 s at up to ~800 FPS.
+        private const int TOP_COSTS = 6;          // Capture results shown here; the report file has all of them.
 
         private readonly float[] _frameTimes = new float[CAPACITY]; // Ring buffer, seconds.
         private readonly float[] _sorted = new float[CAPACITY];
@@ -57,6 +61,34 @@ namespace BIG.Unity.Networking.DevTools
                 return $"{Screen.width}×{Screen.height}  ·  display {resolution.refreshRateRatio.value:0} Hz  ·  {cap}";
             }, () => DevUI.MUTED);
             ui.Button("Reset", () => { _count = 0; _next = 0; _statsAt = -1f; });
+            BuildCapture(ui);
+        }
+
+        private static void BuildCapture(DevUI ui)
+        {
+            ui.Heading("Why is it slow?");
+            ui.Button(() => PerformanceCapture.Current == null ? "Capture — stand still for about a minute" : "Cancel capture", () =>
+            {
+                if (PerformanceCapture.Current == null) PerformanceCapture.Run();
+                else PerformanceCapture.Current.Cancel();
+            });
+
+            var running = ui.Section(() => PerformanceCapture.Current != null);
+            running.Bar(() => PerformanceCapture.Current != null ? PerformanceCapture.Current.Progress : 0f);
+            running.Text(() => PerformanceCapture.Current != null
+                ? $"{PerformanceCapture.Current.Status}  ·  ~{PerformanceCapture.Current.SecondsLeft:0} s left" : "", () => DevUI.MUTED);
+
+            var result = ui.Section(() => PerformanceCapture.Current == null && PerformanceCapture.LastReport != null);
+            result.Text(() => PerformanceCapture.LastReport?.Verdict ?? "", () => DevUI.WARN);
+            result.List(() => PerformanceCapture.LastReport?.Warnings ?? Enumerable.Empty<string>(), warning => warning,
+                (row, warning) => row.Text(warning, DevUI.BAD));
+            result.List(() => PerformanceCapture.LastReport?.Ranking.Take(TOP_COSTS) ?? Enumerable.Empty<ExperimentResult>(),
+                cost => $"{cost.Experiment.Name}{cost.SavedMs}", // With the number: a new capture rebuilds the rows.
+                (row, cost) => row.Text($"−{cost.SavedMs:0.0} ms  ·  {cost.Experiment.Name}"),
+                "Nothing tested makes a measurable difference.");
+            var buttons = result.Row();
+            buttons.Button("Copy report", () => GUIUtility.systemCopyBuffer = PerformanceCapture.LastReport.ToText());
+            buttons.Button("Open folder", () => Application.OpenURL(new Uri(PerformanceCapture.Folder).AbsoluteUri));
         }
 
         /// <summary> Green from 55, amber from 30, red below. </summary>

@@ -134,6 +134,11 @@ UI Toolkit text needs data only an editor-made PanelSettings asset carries — c
 * UI Toolkit: the look is in `Runtime/DevTools/Resources/BIG.Networking/` (`DevOverlay.uxml`, `DevModule.uxml`,
   `DevOverlayStyle.uss`) — restyle there, code only fills in data.
 
+**Why is it slow?** — the Performance module's *Capture* button. Stand still in the place that runs badly: it switches
+things off one at a time (resolution, shadows, MSAA, renderer features, post-processing, lights, UI, every visible shader),
+measures what each one saves, puts everything back and shows a verdict (GPU / CPU / frame cap) with a ranking. The full
+report goes to `<persistentDataPath>/Performance`. Works in release builds too; details in the BIG.Unity README.
+
 **Your own module** — e.g. AI state, quest flags, cheats:
 
 ```csharp
