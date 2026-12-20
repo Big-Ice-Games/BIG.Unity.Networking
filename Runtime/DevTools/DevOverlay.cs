@@ -191,6 +191,8 @@ namespace BIG.Unity.Networking.DevTools
                 _shownByDeveloper = _visible;
             }
 
+            foreach (var module in _modules) module.Panel.Tick();
+
             if (!_visible || Time.unscaledTime < _nextRefresh) return;
             _nextRefresh = Time.unscaledTime + REFRESH_INTERVAL;
             Refresh();

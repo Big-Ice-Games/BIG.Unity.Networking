@@ -8,6 +8,7 @@ namespace BIG.Unity.Networking.DevTools
     {
         public static IEnumerable<DevPanel> Create()
         {
+            yield return new PerformancePanel();
             yield return new SessionPanel();
             yield return new RoomsPanel();
             yield return new LobbyPanel();

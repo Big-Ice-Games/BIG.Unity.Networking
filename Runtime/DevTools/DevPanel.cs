@@ -40,6 +40,12 @@ namespace BIG.Unity.Networking.DevTools
         /// <summary> Lay out the module once. </summary>
         public abstract void Build(DevUI ui);
 
+        /// <summary>
+        /// Optional per-FRAME work: sampling that must not miss a frame (frame times...). Runs always — also while the
+        /// module is collapsed or the overlay hidden — so keep it to a few assignments.
+        /// </summary>
+        public virtual void Tick() { }
+
         /// <summary> Optional per-refresh work beyond the bindings (polling something expensive...). </summary>
         public virtual void Refresh() { }
     }

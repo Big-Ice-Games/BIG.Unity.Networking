@@ -125,7 +125,8 @@ builds have the overlay and the release profile doesn't. `DevOverlay.IsDevelopme
 The editor creates `Assets/BIG.Networking/DevOverlayPanelSettings.asset` and assigns it to the config (*Dev Overlay Panel*):
 UI Toolkit text needs data only an editor-made PanelSettings asset carries — commit that asset.
 
-* **Modules** — Session, Rooms (offline), Lobby, Players (in a session), Voice, Microphone, Audio output, plus whatever
+* **Modules** — Performance (FPS now / average / 1% low / worst frame over the last 5 s, CPU / GPU time where the
+  platform reports it), Session, Rooms (offline), Lobby, Players (in a session), Voice, Microphone, Audio output, plus whatever
   your game registers. Each one collapses / expands on its header (remembered per module); collapsed modules show a
   short badge (role, phase, player count...) and cost nothing. `+` / `–` expand / collapse all, `◄►` docks left / right.
 * The overlay starts **hidden**; **F1** (configurable) shows / hides it, and it stays the way you left it for the rest of the run (also when the session object is recreated). *Dev Overlay Starts Visible* in the config opens it from the start — for test projects where the overlay is the only menu. `DevOverlay.IsTyping` is true while one of its text fields has
