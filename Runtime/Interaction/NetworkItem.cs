@@ -129,7 +129,7 @@ namespace BIG.Unity.Networking
 
         #region Lifecycle
 
-        protected override void Awake()
+        public override void Awake()
         {
             base.Awake();
             _body = GetComponent<NetworkBody>();

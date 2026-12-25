@@ -27,7 +27,7 @@ namespace FishySteamworks.Client
         /// <summary>
         /// Thread used to check for timeout.
         /// </summary>
-        private Thread _timeoutThread = null;
+        private volatile Thread _timeoutThread = null;
         /// <summary>
         /// When connect should timeout in unscaled time.
         /// </summary>
@@ -55,11 +55,9 @@ namespace FishySteamworks.Client
                     StopConnection();
 
                 Thread.Sleep(50);
-            } while (base.GetLocalConnectionState() == LocalConnectionState.Starting);
+                //A stopped or newer attempt replaces _timeoutThread, which ends this one (Thread.Abort throws on CoreCLR).
+            } while (_timeoutThread == Thread.CurrentThread && base.GetLocalConnectionState() == LocalConnectionState.Starting);
             sw.Stop();
-
-            //If here then the thread no longer needs to run. Can abort itself.
-            _timeoutThread.Abort();
         }
 
         /// <summary>
@@ -141,9 +139,8 @@ namespace FishySteamworks.Client
         /// </summary>
         internal bool StopConnection()
         {
-            //Manually abort thread to close it down quicker.
-            if (_timeoutThread != null && _timeoutThread.IsAlive)
-                _timeoutThread.Abort();
+            //Tells the timeout thread to end.
+            _timeoutThread = null;
 
             /* Try to close the socket before exiting early
             * We never want to leave sockets open. */

@@ -47,7 +47,8 @@ namespace BIG.Unity.Networking
 
         #region Lifecycle
 
-        protected virtual void Awake()
+        // Public in source too: FishNet codegen makes it public, and Unity 7 may compile dependents against the processed DLL.
+        public virtual void Awake()
         {
             if (_injected) return;
             _injected = true;
