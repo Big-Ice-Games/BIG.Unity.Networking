@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
@@ -37,11 +38,15 @@ namespace BIG.Unity.Networking.Lan
     }
 
     /// <summary>
-    /// LAN identity is per PROCESS (random guid each run), not persisted: two instances on the same PC
-    /// share PlayerPrefs, so a persisted id would collide. Reconnects within one run keep the identity.
+    /// LAN identity: a random id kept in a file, so a player whose game crashed comes back as the same player.
+    /// Every running instance locks its own file, so two instances on one PC are two different players.
     /// </summary>
-    public sealed class LanPlatform : IPlatformService
+    public sealed class LanPlatform : IPlatformService, IDisposable
     {
+        private const int MAX_INSTANCES = 16;
+
+        private FileStream _identityFile;
+
         public string Name => "LAN";
         public PlayerId LocalPlayer { get; }
         public string LocalDisplayName { get; set; }
@@ -49,12 +54,41 @@ namespace BIG.Unity.Networking.Lan
 
         public LanPlatform()
         {
-            string guid = Guid.NewGuid().ToString("N");
+            string guid = ClaimIdentity();
             LocalPlayer = new PlayerId("lan-" + guid);
             LocalDisplayName = $"{Environment.UserName}#{guid.Substring(0, 4)}";
         }
 
         public void ShowInviteDialog() { }
+
+        /// <summary> Lets the next instance on this PC take the identity. A crash does the same. </summary>
+        public void Dispose() => _identityFile?.Dispose();
+
+        private string ClaimIdentity()
+        {
+            for (int i = 0; i < MAX_INSTANCES; i++)
+            {
+                try
+                {
+                    _identityFile = new FileStream(Path.Combine(Application.persistentDataPath, $"lan-identity-{i}"),
+                        FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+                {
+                    continue; // Another instance is this player.
+                }
+
+                var bytes = new byte[16];
+                if (_identityFile.Read(bytes, 0, bytes.Length) == bytes.Length) return new Guid(bytes).ToString("N");
+
+                Guid created = Guid.NewGuid();
+                _identityFile.SetLength(0);
+                _identityFile.Write(created.ToByteArray(), 0, bytes.Length);
+                _identityFile.Flush(true);
+                return created.ToString("N");
+            }
+            return Guid.NewGuid().ToString("N"); // Nowhere to write: this identity lasts for one run.
+        }
     }
 
     internal sealed class LanProvider : INetworkProvider
@@ -112,7 +146,11 @@ namespace BIG.Unity.Networking.Lan
 
         public void Tick() => _sessions.Tick();
 
-        public void Dispose() => _sessions.Dispose();
+        public void Dispose()
+        {
+            _sessions.Dispose();
+            _platform.Dispose();
+        }
 
         /// <summary> Best guess for display / typed joins. Discovery uses the beacon's sender address instead. </summary>
         internal static string GetLocalIPv4()
