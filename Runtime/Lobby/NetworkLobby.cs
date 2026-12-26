@@ -274,6 +274,9 @@ namespace BIG.Unity.Networking
             this.Log($"[Lobby] Restored room after host migration: {snapshot.Members.Count} member(s), phase {snapshot.Phase}.");
         }
 
+        /// <summary> Host: this player belongs to the running match and may join whatever <see cref="LobbyRules.JoinInProgress"/> says, unless banned. </summary>
+        public void LetBackIn(PlayerId playerId) => _returning.Add(playerId.Value);
+
         /// <summary> Client side: what a successor would need if the host vanished right now. </summary>
         private LobbySnapshot Capture()
         {
