@@ -60,7 +60,9 @@ namespace BIG.Unity.Networking
         /// <summary> A match is running and the room's rules don't let this player in (<see cref="LobbyRules.JoinInProgress"/>). </summary>
         MatchInProgress,
         /// <summary> The room has a password and the one given was wrong / missing. </summary>
-        WrongPassword
+        WrongPassword,
+        /// <summary> No free seat (<see cref="NetworkLobby.AdmissionCheck"/>). </summary>
+        RoomFull
     }
 
     /// <summary> Host → clients: the room password changed — kept for taking over hosting after a migration. </summary>

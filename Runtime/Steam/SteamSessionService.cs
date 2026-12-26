@@ -24,7 +24,10 @@ namespace BIG.Unity.Networking.Steam
         private const string NAME_KEY = "big.name";
         private const string CONNECT_ARGUMENT = "+connect_lobby";
 
+        private const float INVITE_LOOKUP_SECONDS = 5f;
+
         private readonly SteamPlatform _platform;
+        private readonly SteamPartyService _party;
         private readonly string _gameId;
 
         private readonly CallResult<LobbyCreated_t> _lobbyCreated;
@@ -32,6 +35,11 @@ namespace BIG.Unity.Networking.Steam
         private readonly CallResult<LobbyMatchList_t> _lobbyList;
         private readonly Callback<GameLobbyJoinRequested_t> _joinRequested;
         private readonly Callback<GameRichPresenceJoinRequested_t> _richPresenceJoinRequested;
+        private readonly Callback<LobbyDataUpdate_t> _lobbyDataUpdated;
+
+        // An accepted invite says only which lobby; its data tells whether that is a room or a party.
+        private CSteamID _invitedTo = CSteamID.Nil;
+        private float _inviteDeadline;
 
         private Action<SessionResult> _pendingCreate;
         private SessionSettings _pendingSettings;
@@ -49,16 +57,19 @@ namespace BIG.Unity.Networking.Steam
         public SessionInfo Current { get; private set; }
         public event Action<SessionAddress> JoinRequested;
 
-        public SteamSessionService(SteamNetworkProvider settings, SteamPlatform platform)
+        public SteamSessionService(string gameId, SteamPlatform platform, SteamPartyService party)
         {
             _platform = platform;
-            _gameId = string.IsNullOrEmpty(settings.GameId) ? Application.productName : settings.GameId;
+            _party = party;
+            _gameId = gameId;
+            _party.Changed += UpdateRichPresence;
 
             _lobbyCreated = CallResult<LobbyCreated_t>.Create(OnLobbyCreated);
             _lobbyEntered = CallResult<LobbyEnter_t>.Create(OnLobbyEntered);
             _lobbyList = CallResult<LobbyMatchList_t>.Create(OnLobbyList);
             _joinRequested = Callback<GameLobbyJoinRequested_t>.Create(OnJoinRequested);
             _richPresenceJoinRequested = Callback<GameRichPresenceJoinRequested_t>.Create(OnRichPresenceJoinRequested);
+            _lobbyDataUpdated = Callback<LobbyDataUpdate_t>.Create(OnLobbyDataUpdated);
         }
 
         #region Create / join / leave
@@ -157,7 +168,7 @@ namespace BIG.Unity.Networking.Steam
 
             CurrentLobby = CSteamID.Nil;
             Current = null;
-            SteamFriends.ClearRichPresence();
+            UpdateRichPresence();
         }
 
         #endregion
@@ -185,6 +196,7 @@ namespace BIG.Unity.Networking.Steam
                 for (int i = 0; i < result.m_nLobbiesMatching; i++)
                 {
                     var lobby = SteamMatchmaking.GetLobbyByIndex(i);
+                    if (SteamMatchmaking.GetLobbyData(lobby, SteamPartyService.KIND_KEY) == SteamPartyService.PARTY_KIND) continue; // Invisible to friends, not to searches.
                     found[lobby.m_SteamID] = ReadLobby(lobby);
                 }
             }
@@ -324,18 +336,40 @@ namespace BIG.Unity.Networking.Steam
         private void OnJoinRequested(GameLobbyJoinRequested_t request)
         {
             // Overlay invite accepted / "Join game" on a friend while the game is running.
-            JoinRequested?.Invoke(new SessionAddress(PROVIDER, request.m_steamIDLobby.m_SteamID.ToString()));
+            LookUp(request.m_steamIDLobby);
+        }
+
+        private void LookUp(CSteamID lobby)
+        {
+            _invitedTo = lobby;
+            _inviteDeadline = Time.unscaledTime + INVITE_LOOKUP_SECONDS;
+            SteamMatchmaking.RequestLobbyData(lobby);
+        }
+
+        private void OnLobbyDataUpdated(LobbyDataUpdate_t update)
+        {
+            if (_invitedTo.IsValid() && update.m_ulSteamIDLobby == _invitedTo.m_SteamID) Accept();
+        }
+
+        private void Accept()
+        {
+            CSteamID lobby = _invitedTo;
+            _invitedTo = CSteamID.Nil;
+            if (SteamMatchmaking.GetLobbyData(lobby, SteamPartyService.KIND_KEY) == SteamPartyService.PARTY_KIND)
+                _party.Join(lobby);
+            else
+                JoinRequested?.Invoke(new SessionAddress(PROVIDER, lobby.m_SteamID.ToString()));
         }
 
         private void OnRichPresenceJoinRequested(GameRichPresenceJoinRequested_t request)
         {
-            if (TryParseConnect(request.m_rgchConnect, out ulong lobbyId))
-                JoinRequested?.Invoke(new SessionAddress(PROVIDER, lobbyId.ToString()));
+            if (TryParseConnect(request.m_rgchConnect, out ulong lobbyId)) LookUp(new CSteamID(lobbyId));
         }
 
         public void Tick()
         {
             if (_takingOver && IsOwner) FlushTakeOver();
+            if (_invitedTo.IsValid() && Time.unscaledTime > _inviteDeadline) Accept(); // No answer: joining will tell what is wrong.
 
             if (_launchArgumentChecked) return;
             _launchArgumentChecked = true;
@@ -345,13 +379,18 @@ namespace BIG.Unity.Networking.Steam
             for (int i = 0; i < args.Length - 1; i++)
             {
                 if (args[i] == CONNECT_ARGUMENT && ulong.TryParse(args[i + 1], out ulong lobbyId))
-                    JoinRequested?.Invoke(new SessionAddress(PROVIDER, lobbyId.ToString()));
+                    LookUp(new CSteamID(lobbyId));
             }
         }
 
         private void UpdateRichPresence()
         {
-            if (!CurrentLobby.IsValid()) return;
+            if (!CurrentLobby.IsValid())
+            {
+                SteamFriends.ClearRichPresence();
+                if (_party.Exists) SteamFriends.SetRichPresence("connect", $"{CONNECT_ARGUMENT} {_party.Lobby.m_SteamID}");
+                return;
+            }
 
             // "connect" makes "Join game" appear for friends; Steam starts the game with it if it isn't running.
             bool joinable = Current != null && Current.Joinable;
@@ -396,7 +435,9 @@ namespace BIG.Unity.Networking.Steam
 
         public void Dispose()
         {
+            _party.Changed -= UpdateRichPresence;
             Leave();
+            _lobbyDataUpdated.Dispose();
             _lobbyCreated.Dispose();
             _lobbyEntered.Dispose();
             _lobbyList.Dispose();

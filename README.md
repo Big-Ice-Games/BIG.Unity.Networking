@@ -211,6 +211,12 @@ lobby.SetSetting("map", "WillowCreek");
 if (lobby.AllReady) lobby.StartMatch("Mission_WillowCreek");   // seed: random unless given
 lobby.ReturnToLobby();
 lobby.Kick(playerId);                  // the kicked player ends Offline with DisconnectReason.Kicked
+lobby.AdmissionCheck = id => seatsLeft ? DisconnectReason.None : DisconnectReason.RoomFull;
+lobby.RequestReceived += (member, request) => { /* decide, then publish with SetSetting */ };
+
+// Any player
+lobby.SendChat("gl hf");               // everyone gets LobbyChatMessage; long texts are cut, floods dropped by the host
+lobby.SendRequest("color 3");          // ask the host for something your game defines
 
 [Subscribe] private void OnLobby(LobbyChanged e) { /* refresh lobby UI */ }
 ```
@@ -222,6 +228,14 @@ lobby.Kick(playerId);                  // the kicked player ends Offline with Di
 * **Match-scene scripts must wait for the lobby**: `NetworkLobby.WhenAvailable(lobby => Build(lobby.Seed))`.
   A player joining mid-match loads the match scene *before* the lobby object (and its seed) arrives —
   reading `NetworkLobby.Instance` in `Start` fails for them.
+
+**Rooms with rules of their own** (seats, colours, teams): keep the state on the host, publish it as a setting, let players
+ask with `SendRequest`. A setting reaches late joiners by itself, and there is one source of truth.
+
+**Party** — friends who stay together across rooms and matches: `NetworkSession.Instance.Party` (Steam; null on LAN). It has no
+FishNet connection. `Invite`, `Leave`, `Kick`, `MakeLeader`, `GetFriends`, `GetAvatar`; the leader's `SetData` is seen by all, so a
+game can publish the address of the room and let the members' games follow. On Steam it is an *invisible* lobby, which may
+exist next to the room's lobby; an accepted invite is looked up first to tell a party from a room.
 
 **Room rules** — a `LobbyRules` asset (*Create > BIG > Networking > Lobby Rules*) on the lobby prefab, one per game
 mode if you like; the host can swap them at runtime (`lobby.Rules = ...`, use a runtime copy, not the asset):

@@ -42,6 +42,22 @@ namespace BIG.Unity.Networking
         public readonly NetworkLobby Lobby;
     }
 
+    /// <summary> BIG event (every machine): someone wrote in the room. </summary>
+    public readonly struct LobbyChatMessage
+    {
+        public LobbyChatMessage(PlayerId sender, string senderName, string text)
+        {
+            Sender = sender;
+            SenderName = senderName;
+            Text = text;
+        }
+
+        public readonly PlayerId Sender;
+        public readonly string SenderName;
+        /// <summary> Plain text from another player: turn rich text off (or escape it) where it is shown. </summary>
+        public readonly string Text;
+    }
+
     /// <summary>
     /// The room before (and between) matches — lives as long as the session, across scene changes.
     /// Spawned by the host automatically when <see cref="NetworkSession"/> has a lobby prefab (NetworkObject + this).
@@ -51,6 +67,9 @@ namespace BIG.Unity.Networking
     /// generated rather than baked — every machine builds the same layout from them.</item>
     /// <item>Host: <see cref="StartMatch"/> loads the match scene for everyone (players joining later load it too);
     /// <see cref="ReturnToLobby"/> goes back; <see cref="Kick"/> removes a player (they see DisconnectReason.Kicked).</item>
+    /// <item>Rooms with rules of their own (seats, colours, teams): the host keeps the state in a setting, players ask with
+    /// <see cref="SendRequest"/>, <see cref="AdmissionCheck"/> decides who still fits.</item>
+    /// <item><see cref="SendChat"/> → <see cref="LobbyChatMessage"/> for everyone in the room.</item>
     /// </list>
     /// Match scenes load ADDITIVELY over the scene the session started in (menu / lobby scene stays loaded below,
     /// returning just unloads the match) and become the active scene. Put a PlayerSpawner in the match scene.
@@ -79,7 +98,24 @@ namespace BIG.Unity.Networking
         // Synced (not just host-side) so a successor host still knows who was kicked.
         private readonly SyncHashSet<string> _banned = new SyncHashSet<string>();
 
+        private const int MAX_CHAT_LENGTH = 200;
+        private const int MAX_REQUEST_LENGTH = 1024;
+        private const int CHAT_BURST = 5;
+        private const float CHAT_SECONDS_PER_MESSAGE = 1f;
+
+        // Host only: until when each connection's chat allowance is used up (see AllowChat).
+        private readonly Dictionary<int, float> _chatUsedUntil = new Dictionary<int, float>();
+
         private NetworkSession _session;
+
+        /// <summary> Host: a player asks for something the game defines; decide and publish the outcome (settings). </summary>
+        public event Action<LobbyMember, string> RequestReceived;
+
+        /// <summary>
+        /// Host: the game's own gate for players the room's rules would let in — None lets them in, anything else is what
+        /// they are told. Not asked about players who come back to a running match.
+        /// </summary>
+        public Func<PlayerId, DisconnectReason> AdmissionCheck { get; set; }
 
         public IReadOnlyList<LobbyMember> Members => _members;
         public LobbyPhase Phase => _phase.Value;
@@ -265,7 +301,8 @@ namespace BIG.Unity.Networking
         private DisconnectReason Admit(PlayerId playerId)
         {
             if (_rules.BanKickedPlayers && _banned.Contains(playerId.Value)) return DisconnectReason.Banned;
-            if (_phase.Value == LobbyPhase.Lobby || _returning.Contains(playerId.Value)) return DisconnectReason.None;
+            if (_returning.Contains(playerId.Value)) return DisconnectReason.None;
+            if (_phase.Value == LobbyPhase.Lobby) return AdmissionCheck?.Invoke(playerId) ?? DisconnectReason.None;
 
             return _rules.JoinInProgress switch
             {
@@ -334,6 +371,47 @@ namespace BIG.Unity.Networking
 
         /// <summary> Set the local player's free-form data (chosen character...). </summary>
         public void SetMemberData(string data) => ServerSetData(data);
+
+        /// <summary> Writes to everyone in the room, the sender included. Long messages are cut, floods are dropped by the host. </summary>
+        public void SendChat(string text)
+        {
+            text = text.Trim();
+            if (text.Length == 0) return;
+            ServerChat(text.Length > MAX_CHAT_LENGTH ? text.Substring(0, MAX_CHAT_LENGTH) : text);
+        }
+
+        /// <summary> Asks the host for something the game defines ("give me the blue colour"); see <see cref="RequestReceived"/>. </summary>
+        public void SendRequest(string request) => ServerRequest(request);
+
+        [ServerRpc(RequireOwnership = false)]
+        private void ServerChat(string text, NetworkConnection sender = null)
+        {
+            if (string.IsNullOrWhiteSpace(text) || text.Length > MAX_CHAT_LENGTH) return;
+            if (!_session.Players.TryGetIdentity(sender, out var identity) || !AllowChat(sender.ClientId)) return;
+            ObserversChat(identity.PlayerId.Value, identity.DisplayName, text);
+        }
+
+        [ObserversRpc]
+        private void ObserversChat(string playerId, string displayName, string text) =>
+            Events.Raise(new LobbyChatMessage(new PlayerId(playerId), displayName, text));
+
+        /// <summary> A few messages at once are fine, a steady stream is one per second. </summary>
+        private bool AllowChat(int clientId)
+        {
+            float now = Time.unscaledTime;
+            float until = _chatUsedUntil.TryGetValue(clientId, out float used) ? Mathf.Max(used, now) : now;
+            if (until - now > (CHAT_BURST - 1) * CHAT_SECONDS_PER_MESSAGE) return false;
+            _chatUsedUntil[clientId] = until + CHAT_SECONDS_PER_MESSAGE;
+            return true;
+        }
+
+        [ServerRpc(RequireOwnership = false)]
+        private void ServerRequest(string request, NetworkConnection sender = null)
+        {
+            if (request == null || request.Length > MAX_REQUEST_LENGTH) return;
+            if (_session.Players.TryGetIdentity(sender, out var identity) && TryGetMember(identity.PlayerId, out var member))
+                RequestReceived?.Invoke(member, request);
+        }
 
         [ServerRpc(RequireOwnership = false)]
         private void ServerSetReady(bool ready, NetworkConnection sender = null) =>

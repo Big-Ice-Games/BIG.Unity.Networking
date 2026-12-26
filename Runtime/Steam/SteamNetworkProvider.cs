@@ -104,17 +104,21 @@ namespace BIG.Unity.Networking.Steam
     {
         private readonly SteamPlatform _platform;
         private readonly SteamSessionService _sessions;
+        private readonly SteamPartyService _party;
         private NetworkManager _networkManager;
         private Fishy _transport;
         private Multipass _multipass;
 
         public IPlatformService Platform => _platform;
         public ISessionService Sessions => _sessions;
+        public IPartyService Party => _party;
 
         public SteamProvider(SteamNetworkProvider settings)
         {
             _platform = new SteamPlatform(settings);
-            _sessions = new SteamSessionService(settings, _platform);
+            string gameId = string.IsNullOrEmpty(settings.GameId) ? Application.productName : settings.GameId;
+            _party = new SteamPartyService(gameId);
+            _sessions = new SteamSessionService(gameId, _platform, _party);
             _platform.Attach(_sessions);
         }
 
@@ -173,6 +177,7 @@ namespace BIG.Unity.Networking.Steam
 
         public void Dispose()
         {
+            _party.Dispose();
             _sessions.Dispose();
             _platform.Dispose();
         }

@@ -100,6 +100,7 @@ namespace BIG.Unity.Networking.Lan
         private Multipass _multipass;
 
         public IPlatformService Platform => _platform;
+        public IPartyService Party => null;
         public ISessionService Sessions => _sessions;
 
         public LanProvider(LanNetworkProvider settings)

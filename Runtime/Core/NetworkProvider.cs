@@ -32,6 +32,8 @@ namespace BIG.Unity.Networking
     {
         IPlatformService Platform { get; }
         ISessionService Sessions { get; }
+        /// <summary> Null where the platform has no parties. </summary>
+        IPartyService Party { get; }
 
         /// <summary> Called once by <see cref="NetworkSession"/>: find and configure this provider's transport. </summary>
         void Bind(NetworkManager networkManager);
@@ -59,7 +61,7 @@ namespace BIG.Unity.Networking
     public static class NetworkVersion
     {
         /// <summary> Bump when the network protocol of the PLUGIN changes incompatibly. </summary>
-        public const int PROTOCOL = 3; // 2: hello carries the host-migration address. 3: + room password.
+        public const int PROTOCOL = 4; // 2: hello carries the host-migration address. 3: + room password. 4: + room chat and requests.
 
         /// <summary> Game version + plugin protocol. Override <see cref="GameVersion"/> to decouple from Application.version. </summary>
         public static string Current => $"{GameVersion}/{PROTOCOL}";

@@ -69,6 +69,8 @@ namespace BIG.Unity.Networking
         public NetworkManager NetworkManager => _networkManager;
         public INetworkProvider Provider => _activeProvider;
         public IPlatformService Platform => _activeProvider.Platform;
+        /// <summary> Friends staying together across rooms and matches; null where the platform has none (LAN). </summary>
+        public IPartyService Party => _activeProvider.Party;
         public ISessionService Sessions => _activeProvider.Sessions;
         public NetworkPlayers Players { get; private set; }
 
